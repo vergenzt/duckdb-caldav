@@ -45,6 +45,8 @@ create temporary view src_replicated as
       lower(summary) similar to '.*\b(therap(y|ist)|counseling|appointment|consult)\b.*' as is_medical,
       date_trunc('day', start) + interval '08 hours' as workday_start,
       date_trunc('day', start) + interval '17 hours' - interval '1 second' as workday_end,
+      lag("end") over (partition by calendar_id order by start, event_id) as prev_end,
+      lead(start) over (partition by calendar_id order by start, event_id) as next_start,
   ) as src
 
   select
@@ -60,29 +62,27 @@ create temporary view src_replicated as
       summary
     ) as summary,
 
-    case when is_medical
-    then
-      greatest(
+    case when is_medical then
+      extend_bounded(
+        start,
         /* extend start time of appointment back by 15 minutes */
-        extend_bounded(start, interval '-15 minutes', lag("end") over (order by start)),
-        /* ...but no earlier than start of workday */
-        date_trunc('day', start) + interval '08 hours'
+        interval '-15 minutes',
+        /* ...but no earlier than start of workday (or end of previous appointment) */
+        greatest(workday_start, prev_end)
       )
-    else
-      start
-    end
-    as start,
+    else start
+    end as start,
 
     case when is_medical
     then
-      least(
+      extend_bounded(
+        "end",
         /* extend end time of appointment out by 30 minutes */
-        extend_bounded("end", interval '30 minutes', lead(start) over (order by "end")),
-        /* ...but no later than end of workday */
-        date_trunc('day', start) + interval '17 hours'
+        interval '30 minutes',
+        /* ...but no later than end of workday (or start of next appointment) */
+        greatest(workday_end, next_start)
       )
-    else
-      "end"
+    else "end"
     end as "end",
 
   where
