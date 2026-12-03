@@ -19,6 +19,7 @@ namespace gcal {
 
 // Test-only: load a queue of canned responses from a fixture file. Format:
 //   { "responses": [ { "status": 429, "body": "..." }, { "status": 200, "body": "{...}" } ] }
+// An entry may also carry "expect_authorization": the exact Authorization header the request must send.
 static std::unique_ptr<MockHttpClient> LoadMockFromFixture(const std::string &path) {
 	std::ifstream ifs(path);
 	if (!ifs.is_open()) {
@@ -35,7 +36,7 @@ static std::unique_ptr<MockHttpClient> LoadMockFromFixture(const std::string &pa
 				response.headers[it.key()] = it.value().get<std::string>();
 			}
 		}
-		mock->AddResponse(std::move(response));
+		mock->AddResponse(std::move(response), entry.value("expect_authorization", std::string()));
 	}
 	return mock;
 }

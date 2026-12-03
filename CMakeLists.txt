@@ -19,21 +19,16 @@ include_directories(duckdb/third_party/httplib)
 
 set(EXTENSION_SOURCES
     src/google_calendar_extension.cpp
-    src/calendar_auth.cpp
-    src/calendar/transport/http_client.cpp
     src/calendar/transport/httplib_client.cpp
     src/calendar/transport/mock_http_client.cpp
     src/calendar/transport/retrying_http_client.cpp
     src/calendar/transport/client_factory.cpp
-    src/calendar/util/encoding.cpp
     src/calendar/util/options.cpp
     src/calendar/util/secret.cpp
     src/calendar/util/proxy.cpp
     src/calendar/util/version.cpp
     src/calendar/util/query.cpp
-    src/calendar/auth/service_account_auth.cpp
-    src/calendar/auth/bearer_token_auth.cpp
-    src/calendar/auth_factory.cpp
+    src/calendar/auth/token_auth.cpp
     src/calendar/resources/base.cpp
     src/calendar/resources/calendar_list.cpp
     src/calendar/resources/calendars.cpp
@@ -62,12 +57,6 @@ build_loadable_extension(${TARGET_NAME} " " ${EXTENSION_SOURCES})
 # Link OpenSSL in both the static library and the loadable extension
 target_link_libraries(${EXTENSION_NAME} OpenSSL::SSL OpenSSL::Crypto)
 target_link_libraries(${LOADABLE_EXTENSION_NAME} OpenSSL::SSL OpenSSL::Crypto)
-
-# macOS keychain (refresh-token caching in src/calendar_auth.cpp)
-if(APPLE)
-  target_link_libraries(${EXTENSION_NAME} "-framework Security" "-framework CoreFoundation")
-  target_link_libraries(${LOADABLE_EXTENSION_NAME} "-framework Security" "-framework CoreFoundation")
-endif()
 
 install(
   TARGETS ${EXTENSION_NAME}

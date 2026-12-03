@@ -4,7 +4,7 @@
 #include "duckdb/common/exception.hpp"
 
 #include "calendar/transport/client_factory.hpp"
-#include "calendar/auth_factory.hpp"
+#include "calendar/transport/authenticating_http_client.hpp"
 
 namespace duckdb {
 
@@ -25,14 +25,8 @@ gcal::GoogleCalendarClient &CalendarTransaction::GetClient(ClientContext &contex
 	// spinning inside std::map copy-assignment rather than a clean crash.
 	std::lock_guard<std::mutex> guard(client_lock);
 	if (!client) {
-		http = gcal::CreateHttpClient(context);
-		auth = gcal::CreateAuthFromSecret(context, *http, calendar_catalog.GetSecretName());
-		if (!auth) {
-			throw InvalidInputException(
-			    "No google_calendar secret found. Create one with CREATE SECRET (TYPE google_calendar, ...) "
-			    "or pass SECRET <name> to ATTACH.");
-		}
-		client = make_uniq<gcal::GoogleCalendarClient>(*http, *auth);
+		http = make_uniq<gcal::AuthenticatingHttpClient>(gcal::CreateHttpClient(context), calendar_catalog.GetAuth());
+		client = make_uniq<gcal::GoogleCalendarClient>(*http);
 	}
 	return *client;
 }

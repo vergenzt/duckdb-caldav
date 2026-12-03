@@ -4,11 +4,11 @@ output "service_account_email" {
 }
 
 output "key_file_path" {
-  description = "Conventional path where `make test-infra-up` writes the JSON key, for the extension's key_file provider."
+  description = "Conventional path where `make test-infra-up` writes the JSON key, from which oauth2l mints access tokens."
   value       = abspath("${path.module}/sa.json")
 }
 
-output "create_secret_sql" {
-  description = "Ready-to-paste DuckDB statement to create the credential secret once the key exists on disk."
-  value       = "CREATE SECRET cal (TYPE google_calendar, PROVIDER key_file, filepath '${abspath("${path.module}/sa.json")}');"
+output "attach_sql" {
+  description = "Ready-to-paste DuckDB statement to attach the service account's calendars once the key exists on disk."
+  value       = "ATTACH 'me' AS cal (TYPE google_calendar, auth_token_cmd 'oauth2l fetch --credentials ${abspath("${path.module}/sa.json")} --scope calendar');"
 }

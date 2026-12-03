@@ -12,88 +12,42 @@ of those calendars, keyed by `calendar_id`).
 
 ## Authenticate
 
-This extension talks to the Google Calendar API under the scope
-`https://www.googleapis.com/auth/calendar`. If you have never used Google Cloud
-before, do the one-time project setup below, then pick **one** of the three
-credential providers.
+The extension needs an OAuth access token with the
+[`https://www.googleapis.com/auth/calendar`](https://developers.google.com/workspace/calendar/api/auth)
+scope. It doesn't run any OAuth flow itself. Use a tool like
+[`oauth2l`](https://github.com/google/oauth2l) to obtain and refresh tokens, and
+pass these `ATTACH` options:
 
-### One-time Google Cloud setup
+| Option | Default | Meaning |
+|---|---|---|
+| `auth_token_env` | `GOOGLE_CALENDAR_OAUTH_TOKEN` | Name of env var to check for an optional initial access token to use. |
+| `auth_token_cmd` | *(none)* | Optional shell command (evaluated via `sh -c`) to retrieve a valid access token. Must print the access token alone on stdout; any other output must go to stderr and is forwarded to the terminal. Evaluated if `${$auth_token_env}` is empty, or upon any 401  response (after which the request is retried once). |
 
-1. **Create a project.** Go to <https://console.cloud.google.com/projectcreate>,
-   name it (e.g. `duckdb-calendar`), and click *Create*. Select it as the active
-   project in the top bar.
-2. **Enable the Calendar API.** Visit
-   <https://console.cloud.google.com/apis/library/calendar-json.googleapis.com>,
-   make sure your new project is selected, and click *Enable*.
+    ATTACH 'me' AS cal (TYPE google_calendar,
+      auth_token_cmd 'oauth2l fetch --credentials /path/credentials.json --scope calendar --refresh');
 
-That is all that is shared across providers. Each provider below adds its own
-credential on top of these two steps.
+`auth_token_cmd` is expected to handle any required refresh-token storage. The extension keeps the latest auth token in memory for the attachment and never writes it anywhere. `auth_token_cmd` will be ignored if `enable_external_access = false`.
 
-### Provider 1 — Service account (recommended for automation)
+### Getting credentials
 
-A service account is a robot identity with its own email address. Nothing
-interactive happens at query time, so this is the right choice for cron jobs,
-CI, and servers.
+1. [Create a Google Cloud project](https://developers.google.com/workspace/guides/create-project)
+   and [enable the Google Calendar API](https://developers.google.com/workspace/guides/enable-apis).
+2. Create a [credential](https://developers.google.com/workspace/guides/create-credentials) and download its JSON:
+   - **Your own calendar:** a *Desktop app* OAuth client, after
+     [configuring the consent screen](https://developers.google.com/workspace/guides/configure-oauth-consent).
+     oauth2l opens a browser on first use.
+   - **Automation:** a *service account* key. Then
+     [share your calendar](https://support.google.com/calendar/answer/37082)
+     with the service account's email.
+3. Pass the JSON to oauth2l with `--credentials`, as in the example above.
 
-1. Go to <https://console.cloud.google.com/iam-admin/serviceaccounts>, click
-   *Create service account*, give it a name, and click *Done*.
-2. Open the account → *Keys* tab → *Add key* → *Create new key* → **JSON**. A
-   `.json` key file downloads; keep it secret.
-3. **Grant it access to a calendar.** A service account only sees calendars
-   shared with it. In Google Calendar (web) open *Settings → Settings for my
-   calendars → <your calendar> → Share with specific people*, add the service
-   account's email address, and give it *Make changes to events* (needed for
-   writes). For domain-wide access instead, an admin can grant domain-wide
-   delegation in the Admin console.
-
-Then create the secret from the key file:
-
-    CREATE SECRET cal (TYPE google_calendar, PROVIDER key_file, filepath '/path/sa.json');
-
-Or keep the key out of SQL and off disk by passing its JSON via an env var
-(only the variable *name* appears in SQL):
-
-    export GCAL_SA_KEY="$(cat sa.json)"   # e.g. via `op run` or a CI secret
-    CREATE SECRET cal (TYPE google_calendar, PROVIDER key_file, key_env 'GCAL_SA_KEY');
-
-### Provider 2 — Interactive OAuth (best for your own calendar)
-
-This logs in as **you** through a browser, so no calendar sharing is needed. It
-uses a loopback auth-code flow with PKCE and requires a "Desktop app" OAuth
-client.
-
-1. **Configure the consent screen** at
-   <https://console.cloud.google.com/apis/credentials/consent>: choose
-   *External* (or *Internal* for a Workspace org), fill in the required app
-   name/email, and add your own account under *Test users* while the app is in
-   testing.
-2. **Create the client** at
-   <https://console.cloud.google.com/apis/credentials> → *Create credentials* →
-   *OAuth client ID* → application type **Desktop app**. Note the client ID and
-   client secret.
-3. Export them and create the secret. The extension opens a browser, captures
-   the redirect on a local `127.0.0.1` listener, and exchanges the code for a
-   token:
-
-        export GOOGLE_CALENDAR_OAUTH_CLIENT_ID=...
-        export GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET=...      # Desktop-app clients
-        # optional: pin a fixed loopback port (default is an ephemeral port);
-        # add this exact URI to the client's Authorized redirect URIs if you set it
-        export GOOGLE_CALENDAR_OAUTH_REDIRECT_URI=http://127.0.0.1:8085
-        CREATE SECRET cal (TYPE google_calendar, PROVIDER oauth);
-
-### Provider 3 — Pre-obtained access token
-
-If you already have a valid OAuth access token (e.g. from `gcloud auth
-print-access-token` on an account with the Calendar scope, or another tool),
-pass it directly. Tokens are short-lived and are not refreshed for you, so this
-is mainly for quick tests:
-
-    CREATE SECRET cal (TYPE google_calendar, PROVIDER access_token, token '...');
+In CI, you can instead mint a token in an earlier step (e.g. with
+[`google-github-actions/auth`](https://github.com/google-github-actions/auth))
+and export it as `GOOGLE_CALENDAR_OAUTH_TOKEN`.
 
 ## Attach & query
 
-    ATTACH 'me' AS cal (TYPE google_calendar, SECRET cal);
+    ATTACH 'me' AS cal (TYPE google_calendar);   -- plus auth options, see above
     SHOW TABLES FROM cal;   -- always exactly two: calendars, events
 
     -- Which calendars can this credential see?
@@ -122,7 +76,7 @@ If an attachment only ever concerns a few calendars, name them at ATTACH time wi
 `default_calendars`. The `events` fan-out is then limited to those, and the
 calendar-list lookup is skipped entirely:
 
-    ATTACH 'me' AS cal (TYPE google_calendar, SECRET cal,
+    ATTACH 'me' AS cal (TYPE google_calendar,
       default_calendars ['you@example.com', getenv('TEAM_CALENDAR_ID')]);
 
 It takes a single id or a list, and duplicates are collapsed. Like the default
@@ -282,5 +236,5 @@ emitted/accepted as a VARCHAR string):
   `MERGE` on it are not supported.
 - `RETURNING` is supported; writes are serialized; transient 429/5xx are retried with backoff.
 - `test/sql/google_calendar.test` is credential-free and covers the catalog shape and the validation
-  errors; `test/sql/live.test` exercises the live API when `GOOGLE_CALENDAR_ACCESS_TOKEN` and
+  errors; `test/sql/live.test` exercises the live API when `GOOGLE_CALENDAR_OAUTH_TOKEN` and
   `GOOGLE_CALENDAR_PRIMARY_ID` are set.

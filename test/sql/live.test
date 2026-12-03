@@ -1,19 +1,16 @@
 # name: test/sql/live.test
-# description: Credential-gated live Google Calendar integration test (skipped unless GOOGLE_CALENDAR_ACCESS_TOKEN is set)
+# description: Credential-gated live Google Calendar integration test (skipped unless GOOGLE_CALENDAR_OAUTH_TOKEN is set)
 # group: [sql]
 
 require google_calendar
 
-require-env GOOGLE_CALENDAR_ACCESS_TOKEN
+require-env GOOGLE_CALENDAR_OAUTH_TOKEN
 
 # The calendar to scope the single-calendar assertions to (an id, e.g. the account's email address).
 require-env GOOGLE_CALENDAR_PRIMARY_ID
 
 statement ok
-CREATE SECRET gcal_live (TYPE google_calendar, PROVIDER access_token, token '${GOOGLE_CALENDAR_ACCESS_TOKEN}');
-
-statement ok
-ATTACH 'primary' AS cal (TYPE google_calendar, SECRET gcal_live);
+ATTACH 'primary' AS cal (TYPE google_calendar);
 
 # The catalog exposes exactly two tables regardless of how many calendars the account has.
 query I

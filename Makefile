@@ -8,7 +8,7 @@ EXT_CONFIG=${PROJ_DIR}extension_config.cmake
 include extension-ci-tools/makefiles/duckdb_extension.Makefile
 
 # ---------------------------------------------------------------------------
-# Test infrastructure (Google service account for the key_file provider).
+# Test infrastructure (a Google service account whose tokens oauth2l mints from sa.json).
 # Prefer OpenTofu if installed, otherwise fall back to terraform.
 # ---------------------------------------------------------------------------
 TEST_INFRA_DIR := test_infra
@@ -29,7 +29,7 @@ test-infra-up:
 		gcloud iam service-accounts keys create $(KEY_FILE) --iam-account=$$email; \
 		chmod 600 $(KEY_FILE); \
 	fi
-	@cd $(TEST_INFRA_DIR) && $(TF) output -raw create_secret_sql; echo
+	@cd $(TEST_INFRA_DIR) && $(TF) output -raw attach_sql; echo
 
 # Delete the local key and destroy the service account (which removes its GCP
 # keys). The Calendar API stays enabled (disable_on_destroy = false).

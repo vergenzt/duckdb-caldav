@@ -21,5 +21,5 @@ resource "google_service_account" "test" {
   project      = var.project_id
   account_id   = var.service_account_id
   display_name = "duckdb-google-calendar test account"
-  description  = "Service account for testing the duckdb-google-calendar extension (key_file provider)."
+  description  = "Service account for testing the duckdb-google-calendar extension (tokens minted via oauth2l)."
 }

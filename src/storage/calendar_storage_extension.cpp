@@ -3,6 +3,8 @@
 #include "storage/calendar_transaction_manager.hpp"
 
 #include "duckdb/main/attached_database.hpp"
+#include "duckdb/main/database.hpp"
+#include "duckdb/main/settings.hpp"
 #include "duckdb/parser/parsed_data/attach_info.hpp"
 #include "duckdb/common/exception/binder_exception.hpp"
 #include "duckdb/common/case_insensitive_map.hpp"
@@ -15,13 +17,43 @@ namespace duckdb {
 static unique_ptr<Catalog> CalendarAttach(optional_ptr<StorageExtensionInfo> storage_info, ClientContext &context,
                                           AttachedDatabase &db, const string &name, AttachInfo &info,
                                           AttachOptions &options) {
-	string secret_name;
-	auto secret_entry = info.options.find("secret");
-	if (secret_entry != info.options.end()) {
-		secret_name = StringValue::Get(secret_entry->second);
+	if (info.options.find("secret") != info.options.end()) {
+		throw BinderException("google_calendar no longer uses secrets; pass auth_token_env and/or auth_token_cmd "
+		                      "to ATTACH instead");
 	}
 
-	auto catalog = make_uniq<CalendarCatalog>(db, info.path, secret_name);
+	// Auth: no credential is stored, only where to get an access token at use time.
+	//   auth_token_env  env var holding a token (default GOOGLE_CALENDAR_OAUTH_TOKEN); used as-is if set
+	//   auth_token_cmd  shell command printing a token; run when the env var is unset/empty, and again
+	//                   whenever the API answers 401
+	// Obtaining/refreshing tokens is left to external tools (oauth2l, gcloud). See TokenAuth.
+	auto get_string_option = [&](const char *key) -> string {
+		auto it = info.options.find(key);
+		if (it == info.options.end() || it->second.IsNull()) {
+			return "";
+		}
+		if (it->second.type().id() != LogicalTypeId::VARCHAR) {
+			throw BinderException("%s must be a string", key);
+		}
+		return StringValue::Get(it->second);
+	};
+	auto token_env = get_string_option("auth_token_env");
+	if (token_env.empty()) {
+		token_env = gcal::DEFAULT_AUTH_TOKEN_ENV;
+	}
+	auto token_cmd = get_string_option("auth_token_cmd");
+	// The auth outlives this context (it lives on the catalog), so check the setting against the
+	// database each time the command is about to run rather than capturing it now.
+	auto &instance = DatabaseInstance::GetDatabase(context);
+	auto check_cmd_allowed = [&instance]() {
+		if (!Settings::Get<EnableExternalAccessSetting>(instance)) {
+			throw PermissionException(
+			    "google_calendar: auth_token_cmd cannot run while enable_external_access is disabled");
+		}
+	};
+	auto auth = std::make_shared<gcal::TokenAuth>(token_env, token_cmd, check_cmd_allowed);
+
+	auto catalog = make_uniq<CalendarCatalog>(db, info.path, std::move(auth));
 
 	// Optional default_calendars: the fixed set of calendar ids the `events` fan-out is limited to when
 	// a query carries no calendar_id predicate of its own. Accepts a single id or a LIST of them:

@@ -4,19 +4,26 @@
 
 require google_calendar
 
-# The google_calendar secret type is registered (access_token provider works offline)
-statement ok
-CREATE SECRET gcal_smoke (TYPE google_calendar, PROVIDER access_token, token 'dummy-token');
-
-# ATTACH referencing a missing secret fails fast with a clear message (no network call)
+# With neither the token env var set nor an auth_token_cmd, ATTACH fails fast.
 statement error
-ATTACH 'primary' AS missing (TYPE google_calendar, SECRET does_not_exist);
+ATTACH 'me' AS no_source (TYPE google_calendar, auth_token_env 'GCAL_TEST_DEFINITELY_UNSET');
 ----
-not found
+no access token available
+
+# The old secret-based configuration is rejected with a pointer to the replacement.
+statement error
+ATTACH 'me' AS old (TYPE google_calendar, SECRET whatever);
+----
+no longer uses secrets
+
+statement error
+ATTACH 'me' AS bad_env (TYPE google_calendar, auth_token_env 123);
+----
+auth_token_env must be a string
 
 # ATTACH itself makes no API calls (the table set is fixed), so the catalog shape is checkable offline.
 statement ok
-ATTACH 'me' AS cal (TYPE google_calendar, SECRET gcal_smoke);
+ATTACH 'me' AS cal (TYPE google_calendar, auth_token_cmd 'echo dummy-token');
 
 # Exactly two tables, always.
 query I
@@ -90,31 +97,31 @@ non-NULL calendar_id
 # Validation happens at ATTACH, before any API call, so it is checkable offline.
 
 statement error
-ATTACH 'me' AS bad1 (TYPE google_calendar, SECRET gcal_smoke, default_calendars []);
+ATTACH 'me' AS bad1 (TYPE google_calendar, auth_token_cmd 'echo dummy-token', default_calendars []);
 ----
 default_calendars is empty
 
 statement error
-ATTACH 'me' AS bad2 (TYPE google_calendar, SECRET gcal_smoke, default_calendars ['a@example.com', NULL]);
+ATTACH 'me' AS bad2 (TYPE google_calendar, auth_token_cmd 'echo dummy-token', default_calendars ['a@example.com', NULL]);
 ----
 NULL calendar id
 
 statement error
-ATTACH 'me' AS bad3 (TYPE google_calendar, SECRET gcal_smoke, default_calendars ['']);
+ATTACH 'me' AS bad3 (TYPE google_calendar, auth_token_cmd 'echo dummy-token', default_calendars ['']);
 ----
 empty calendar id
 
 statement error
-ATTACH 'me' AS bad4 (TYPE google_calendar, SECRET gcal_smoke, default_calendars 123);
+ATTACH 'me' AS bad4 (TYPE google_calendar, auth_token_cmd 'echo dummy-token', default_calendars 123);
 ----
 must be a calendar id or a LIST of them
 
 # A single id and a list are both accepted, and the option does not change the table set.
 statement ok
-ATTACH 'me' AS scoped1 (TYPE google_calendar, SECRET gcal_smoke, default_calendars 'a@example.com');
+ATTACH 'me' AS scoped1 (TYPE google_calendar, auth_token_cmd 'echo dummy-token', default_calendars 'a@example.com');
 
 statement ok
-ATTACH 'me' AS scoped2 (TYPE google_calendar, SECRET gcal_smoke,
+ATTACH 'me' AS scoped2 (TYPE google_calendar, auth_token_cmd 'echo dummy-token',
     default_calendars ['a@example.com', 'b@example.com']);
 
 query I

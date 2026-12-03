@@ -26,15 +26,13 @@
 #include "storage/calendar_merge.hpp"
 
 #include "calendar/client.hpp"
-#include "calendar/transport/client_factory.hpp"
-#include "calendar/auth_factory.hpp"
 
 #include "storage/calendar_transaction.hpp"
 
 namespace duckdb {
 
-CalendarCatalog::CalendarCatalog(AttachedDatabase &db, string path, string secret_name)
-    : Catalog(db), path(std::move(path)), secret_name(std::move(secret_name)) {
+CalendarCatalog::CalendarCatalog(AttachedDatabase &db, string path, std::shared_ptr<gcal::TokenAuth> auth)
+    : Catalog(db), path(std::move(path)), auth(std::move(auth)) {
 	CreateSchemaInfo schema_info;
 	schema_info.schema = DEFAULT_SCHEMA;
 	main_schema = make_uniq<CalendarSchemaEntry>(*this, schema_info);
@@ -47,15 +45,14 @@ void CalendarCatalog::Initialize(bool load_builtin) {
 }
 
 void CalendarCatalog::LoadCatalog(ClientContext &context) {
-	// Resolve the credential now so a bad or missing secret fails at ATTACH rather than at the first
-	// query. No calendar enumeration happens here: the table set is fixed, and each scan re-reads the
-	// calendar list so newly created/shared calendars show up without re-ATTACH.
-	auto http = gcal::CreateHttpClient(context);
-	auto auth = gcal::CreateAuthFromSecret(context, *http, secret_name);
-	if (!auth) {
+	// Fail at ATTACH, not at the first query, if there is no way to get a token at all. Nothing is
+	// read or run yet. No calendar enumeration happens here either: the table set is fixed, and each
+	// scan re-reads the calendar list so newly created/shared calendars show up without re-ATTACH.
+	if (!auth->HasTokenSource()) {
 		throw InvalidInputException(
-		    "No google_calendar secret found. Create one with CREATE SECRET (TYPE google_calendar, ...) "
-		    "or pass SECRET <name> to ATTACH.");
+		    "google_calendar: no access token available. Set the environment variable named by the ATTACH "
+		    "option auth_token_env (default %s), or pass an auth_token_cmd that prints one.",
+		    gcal::DEFAULT_AUTH_TOKEN_ENV);
 	}
 
 	CreateTableInfo calendars_info(*main_schema, CALENDARS_TABLE_NAME);

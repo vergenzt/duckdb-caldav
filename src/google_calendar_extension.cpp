@@ -3,7 +3,6 @@
 #include "google_calendar_extension.hpp"
 #include "duckdb.hpp"
 
-#include "calendar_auth.hpp"
 #include "storage/calendar_storage_extension.hpp"
 
 #include <openssl/opensslv.h>
@@ -13,13 +12,10 @@
 namespace duckdb {
 
 static void LoadInternal(ExtensionLoader &loader) {
-	// Initialize OpenSSL (used for RS256 JWT signing in the service-account auth path).
+	// Initialize OpenSSL (used by httplib for HTTPS).
 	SSL_library_init();
 	SSL_load_error_strings();
 	OpenSSL_add_all_algorithms();
-
-	// Register the google_calendar secret type + providers (oauth / access_token / key_file).
-	CreateGoogleCalendarSecretFunctions::Register(loader);
 
 	// Register the StorageExtension so ATTACH ... (TYPE google_calendar) dispatches to our catalog.
 	auto &config = DBConfig::GetConfig(loader.GetDatabaseInstance());

@@ -5,6 +5,8 @@
 #include "duckdb/common/types/interval.hpp"
 #include "duckdb/common/types/timestamp.hpp"
 
+#include "calendar/auth/token_auth.hpp"
+
 namespace duckdb {
 class CalendarSchemaEntry;
 
@@ -14,11 +16,13 @@ constexpr const char *EVENTS_TABLE_NAME = "events";
 
 class CalendarCatalog : public Catalog {
 public:
-	CalendarCatalog(AttachedDatabase &db, string path, string secret_name);
+	CalendarCatalog(AttachedDatabase &db, string path, std::shared_ptr<gcal::TokenAuth> auth);
 	~CalendarCatalog() override;
 
-	const string &GetSecretName() const {
-		return secret_name;
+	// Token source for every request through this attachment (from the ATTACH options). Shared by
+	// every transaction, so a token refreshed by auth_token_cmd carries over to later statements.
+	std::shared_ptr<gcal::TokenAuth> GetAuth() const {
+		return auth;
 	}
 
 	// Mounts the fixed `calendars` and `events` tables. Both are views over the live API, so this
@@ -90,7 +94,7 @@ private:
 
 private:
 	string path;
-	string secret_name;
+	std::shared_ptr<gcal::TokenAuth> auth;
 	unique_ptr<CalendarSchemaEntry> main_schema;
 	case_insensitive_set_t created_calendar_ids;
 };
