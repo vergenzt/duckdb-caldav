@@ -6,8 +6,7 @@
 
 namespace duckdb {
 
-CalendarSchemaEntry::CalendarSchemaEntry(Catalog &catalog, CreateSchemaInfo &info)
-    : SchemaCatalogEntry(catalog, info) {
+CalendarSchemaEntry::CalendarSchemaEntry(Catalog &catalog, CreateSchemaInfo &info) : SchemaCatalogEntry(catalog, info) {
 }
 
 void CalendarSchemaEntry::AddTable(unique_ptr<CatalogEntry> table) {

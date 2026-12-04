@@ -12,8 +12,8 @@ using json = nlohmann::json;
 namespace duckdb {
 
 CalendarUpdate::CalendarUpdate(PhysicalPlan &physical_plan, vector<LogicalType> types, CalendarTableEntry &table,
-                               vector<PhysicalIndex> columns, vector<idx_t> value_indices,
-                               idx_t estimated_cardinality, bool return_chunk)
+                               vector<PhysicalIndex> columns, vector<idx_t> value_indices, idx_t estimated_cardinality,
+                               bool return_chunk)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::EXTENSION, std::move(types), estimated_cardinality),
       table(table), columns(std::move(columns)), value_indices(std::move(value_indices)), return_chunk(return_chunk) {
 }
@@ -96,8 +96,7 @@ SourceResultType CalendarUpdate::GetDataInternal(ExecutionContext &context, Data
 	auto &sink = sink_state->Cast<CalendarUpdateGlobalSinkState>();
 	if (return_chunk) {
 		gcal_map::EmitReturnedRows(chunk, sink.returned, state.offset);
-		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED
-		                                             : SourceResultType::HAVE_MORE_OUTPUT;
+		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED : SourceResultType::HAVE_MORE_OUTPUT;
 	}
 	if (state.finished) {
 		return SourceResultType::FINISHED;

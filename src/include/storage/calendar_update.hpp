@@ -15,8 +15,8 @@ public:
 	               bool return_chunk);
 
 	CalendarTableEntry &table;
-	vector<PhysicalIndex> columns;     // SET target schema columns
-	vector<idx_t> value_indices;       // parallel: child-chunk index of each SET value
+	vector<PhysicalIndex> columns; // SET target schema columns
+	vector<idx_t> value_indices;   // parallel: child-chunk index of each SET value
 	bool return_chunk;
 
 public:

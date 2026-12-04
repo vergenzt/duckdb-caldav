@@ -119,7 +119,8 @@ PhysicalOperator &CalendarCatalog::PlanDelete(ClientContext &context, PhysicalPl
 		del.children.push_back(plan);
 		return del;
 	}
-	auto &del = planner.Make<CalendarDelete>(op.types, table, bound_ref.index, op.estimated_cardinality, op.return_chunk);
+	auto &del =
+	    planner.Make<CalendarDelete>(op.types, table, bound_ref.index, op.estimated_cardinality, op.return_chunk);
 	del.children.push_back(plan);
 	return del;
 }

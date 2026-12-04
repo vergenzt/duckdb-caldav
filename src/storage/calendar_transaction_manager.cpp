@@ -21,7 +21,7 @@ ErrorData CalendarTransactionManager::CommitTransaction(ClientContext &context, 
 	lock_guard<mutex> l(transaction_lock);
 	for (idx_t i = 0; i < transactions.size(); i++) {
 		if (transactions[i].get() == &transaction) {
-			transactions.erase(transactions.begin() + i);
+			transactions.erase(transactions.begin() + NumericCast<int64_t>(i));
 			break;
 		}
 	}
@@ -32,7 +32,7 @@ void CalendarTransactionManager::RollbackTransaction(Transaction &transaction) {
 	lock_guard<mutex> l(transaction_lock);
 	for (idx_t i = 0; i < transactions.size(); i++) {
 		if (transactions[i].get() == &transaction) {
-			transactions.erase(transactions.begin() + i);
+			transactions.erase(transactions.begin() + NumericCast<int64_t>(i));
 			break;
 		}
 	}

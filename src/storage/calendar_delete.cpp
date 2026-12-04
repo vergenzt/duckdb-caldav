@@ -73,8 +73,7 @@ SourceResultType CalendarDelete::GetDataInternal(ExecutionContext &context, Data
 	auto &sink = sink_state->Cast<CalendarDeleteGlobalSinkState>();
 	if (return_chunk) {
 		gcal_map::EmitReturnedRows(chunk, sink.returned, state.offset);
-		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED
-		                                             : SourceResultType::HAVE_MORE_OUTPUT;
+		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED : SourceResultType::HAVE_MORE_OUTPUT;
 	}
 	if (state.finished) {
 		return SourceResultType::FINISHED;

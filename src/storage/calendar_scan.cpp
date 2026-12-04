@@ -185,8 +185,7 @@ static void ApplyUpperBound(const Value &ts, EventsScanBindData &bind_data) {
 // conjunctions (recursing), BETWEEN (the form `start >= A AND start < B` is rewritten to by the
 // optimizer), and the binary comparison operators. The extracted bounds are only a best-effort
 // API-side narrowing hint; the residual filter is always retained, so exactness is guaranteed.
-static void ExtractTimeBound(ClientContext &context, LogicalGet &get, Expression &expr,
-                             EventsScanBindData &bind_data) {
+static void ExtractTimeBound(ClientContext &context, LogicalGet &get, Expression &expr, EventsScanBindData &bind_data) {
 	auto t = expr.GetExpressionType();
 
 	// AND conjunction: recurse into each conjunct.
@@ -426,7 +425,8 @@ static unique_ptr<GlobalTableFunctionState> EventsScanInitGlobal(ClientContext &
 		if (!cat.has_default_window) {
 			throw BinderException(
 			    "google_calendar scan requires an explicit time bound on \"start\" (e.g. "
-			    "WHERE start >= TIMESTAMPTZ '2026-06-01 00:00:00+00' AND start < TIMESTAMPTZ '2026-07-01 00:00:00+00'), "
+			    "WHERE start >= TIMESTAMPTZ '2026-06-01 00:00:00+00' AND start < TIMESTAMPTZ '2026-07-01 "
+			    "00:00:00+00'), "
 			    "or ATTACH with default_window_length / default_window_start / default_window_end to enable a "
 			    "default window");
 		}
@@ -500,9 +500,8 @@ static void EventsScan(ClientContext &context, TableFunctionInput &data_p, DataC
 				// issue a subsequent UPDATE/DELETE against.
 				auto event_id = gcal_map::JsonString(event, "id");
 				output.SetValue(col, out_idx,
-				                event_id.IsNull()
-				                    ? Value(LogicalType::VARCHAR)
-				                    : Value(gcal_map::PackRowId(calendar_id, event_id.ToString())));
+				                event_id.IsNull() ? Value(LogicalType::VARCHAR)
+				                                  : Value(gcal_map::PackRowId(calendar_id, event_id.ToString())));
 			} else if (bind_data.names[cid] == "calendar_id") {
 				output.SetValue(col, out_idx, Value(calendar_id));
 			} else {

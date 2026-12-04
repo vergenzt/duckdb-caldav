@@ -21,8 +21,7 @@ bool RetryingHttpClient::IsRetryable(const HttpResponse &response) {
 	}
 	if (s == 403) {
 		const auto &b = response.body;
-		if (b.find("rateLimitExceeded") != std::string::npos ||
-		    b.find("userRateLimitExceeded") != std::string::npos) {
+		if (b.find("rateLimitExceeded") != std::string::npos || b.find("userRateLimitExceeded") != std::string::npos) {
 			return true;
 		}
 	}
@@ -34,10 +33,10 @@ void RetryingHttpClient::SleepBackoff(int attempt) {
 		return;
 	}
 	// Exponential backoff with full jitter: delay in [0, base * 2^attempt].
-	long long base = (long long)config.base_delay_ms * (1LL << attempt);
+	int64_t base = static_cast<int64_t>(config.base_delay_ms) * (int64_t(1) << attempt);
 	static thread_local std::mt19937 rng(std::random_device {}());
-	std::uniform_int_distribution<long long> dist(0, base);
-	long long delay = dist(rng);
+	std::uniform_int_distribution<int64_t> dist(0, base);
+	int64_t delay = dist(rng);
 	std::this_thread::sleep_for(std::chrono::milliseconds(delay));
 }
 

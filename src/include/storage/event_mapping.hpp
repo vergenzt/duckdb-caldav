@@ -118,8 +118,8 @@ inline void ReencodeTimeNode(nlohmann::json &event, const char *key, bool all_da
 // server-managed / read-only (event_id is the UPDATE key, so it is settable only on INSERT).
 inline const std::unordered_map<string, const char *> &WritableStringKeys() {
 	static const std::unordered_map<string, const char *> m = {
-	    {"summary", "summary"},   {"description", "description"},   {"location", "location"},
-	    {"status", "status"},     {"color_id", "colorId"},          {"transparency", "transparency"},
+	    {"summary", "summary"},       {"description", "description"}, {"location", "location"},
+	    {"status", "status"},         {"color_id", "colorId"},        {"transparency", "transparency"},
 	    {"visibility", "visibility"}, {"event_type", "eventType"},
 	};
 	return m;

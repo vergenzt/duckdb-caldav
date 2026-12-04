@@ -74,8 +74,7 @@ SourceResultType CalendarsInsert::GetDataInternal(ExecutionContext &context, Dat
 	auto &sink = sink_state->Cast<CalendarsInsertGlobalSinkState>();
 	if (return_chunk) {
 		gcal_map::EmitReturnedRows(chunk, sink.returned, state.offset);
-		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED
-		                                            : SourceResultType::HAVE_MORE_OUTPUT;
+		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED : SourceResultType::HAVE_MORE_OUTPUT;
 	}
 	if (state.finished) {
 		return SourceResultType::FINISHED;
@@ -165,8 +164,7 @@ SourceResultType CalendarsDelete::GetDataInternal(ExecutionContext &context, Dat
 	auto &sink = sink_state->Cast<CalendarsDeleteGlobalSinkState>();
 	if (return_chunk) {
 		gcal_map::EmitReturnedRows(chunk, sink.returned, state.offset);
-		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED
-		                                            : SourceResultType::HAVE_MORE_OUTPUT;
+		return state.offset >= sink.returned.size() ? SourceResultType::FINISHED : SourceResultType::HAVE_MORE_OUTPUT;
 	}
 	if (state.finished) {
 		return SourceResultType::FINISHED;

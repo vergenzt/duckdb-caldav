@@ -16,7 +16,7 @@ struct RetryConfig {
 
 class RetryingHttpClient : public IHttpClient {
 public:
-	RetryingHttpClient(std::unique_ptr<IHttpClient> inner, RetryConfig config = RetryConfig());
+	explicit RetryingHttpClient(std::unique_ptr<IHttpClient> inner, RetryConfig config = RetryConfig());
 	HttpResponse Execute(const HttpRequest &request) override;
 	static bool IsRetryable(const HttpResponse &response);
 
