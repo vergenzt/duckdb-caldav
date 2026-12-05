@@ -20,7 +20,7 @@ namespace gcal {
 // Test-only: load a queue of canned responses from a fixture file. Format:
 //   { "responses": [ { "status": 429, "body": "..." }, { "status": 200, "body": "{...}" } ] }
 // An entry may also carry "expect_authorization": the exact Authorization header the request must send.
-static std::unique_ptr<MockHttpClient> LoadMockFromFixture(const std::string &path) {
+static unique_ptr<MockHttpClient> LoadMockFromFixture(const std::string &path) {
 	std::ifstream ifs(path);
 	if (!ifs.is_open()) {
 		throw IOException("Could not open GOOGLE_CALENDAR_TEST_FIXTURE at: " + path);
