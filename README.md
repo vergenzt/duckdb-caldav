@@ -5,6 +5,10 @@ A DuckDB extension that exposes Google Calendar as an attachable, read/write cat
 `calendars` (the account's calendar list) and `events` (every event on every one
 of those calendars, keyed by `calendar_id`).
 
+## AI Disclosure
+
+This project was built substantially by Claude Code, with architectural/directional guidance by its human author. The implementation level has not (yet) been thoroughly reviewed by me, as I'm not proficient in C++ nor have I had the energy.
+
 ## Build
 
     make          # builds the extension + a duckdb shell with it preloaded
