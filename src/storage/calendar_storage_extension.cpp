@@ -113,20 +113,20 @@ static unique_ptr<Catalog> CalendarAttach(optional_ptr<StorageExtensionInfo> sto
 	bool has_w = w_it != info.options.end();
 	if (has_s || has_e || has_w) {
 		auto to_ts = [](const Value &v, const char *name) {
-			Value out;
 			string err;
-			if (!v.DefaultTryCastAs(LogicalType::TIMESTAMP_TZ, out, &err)) {
+			auto out = v.DefaultTryCastAs(LogicalType::TIMESTAMP_TZ, &err);
+			if (!out) {
 				throw BinderException(string(name) + " must be a TIMESTAMP WITH TIME ZONE: " + err);
 			}
-			return out.GetValue<timestamp_tz_t>();
+			return out->GetValue<timestamp_tz_t>();
 		};
 		auto to_iv = [](const Value &v) {
-			Value out;
 			string err;
-			if (!v.DefaultTryCastAs(LogicalType::INTERVAL, out, &err)) {
+			auto out = v.DefaultTryCastAs(LogicalType::INTERVAL, &err);
+			if (!out) {
 				throw BinderException("default_window_length must be an INTERVAL (e.g. 'P90D', '3 months'): " + err);
 			}
-			return IntervalValue::Get(out);
+			return IntervalValue::Get(*out);
 		};
 		if (has_s && has_e && has_w) {
 			throw BinderException(

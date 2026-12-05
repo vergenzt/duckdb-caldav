@@ -325,10 +325,9 @@ inline Value ParseEventTime(const nlohmann::json &event, const char *which) {
 	} else {
 		return Value(LogicalType::TIMESTAMP_TZ);
 	}
-	Value out;
-	string err;
-	if (Value(raw).DefaultTryCastAs(LogicalType::TIMESTAMP_TZ, out, &err)) {
-		return out;
+	auto out = Value(raw).DefaultTryCastAs(LogicalType::TIMESTAMP_TZ);
+	if (out) {
+		return std::move(*out);
 	}
 	return Value(LogicalType::TIMESTAMP_TZ);
 }
@@ -428,10 +427,10 @@ inline void EmitReturnedRows(DataChunk &chunk, const vector<vector<Value>> &retu
 	for (idx_t i = 0; i < count; i++) {
 		auto &row = returned[offset + i];
 		for (idx_t c = 0; c < row.size(); c++) {
-			chunk.SetValue(c, i, row[c]);
+			chunk.data[c].SetValue(i, row[c]);
 		}
 	}
-	chunk.SetCardinality(count);
+	chunk.SetChildCardinality(count);
 	offset += count;
 }
 

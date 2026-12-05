@@ -31,7 +31,7 @@ unique_ptr<GlobalSinkState> CalendarUpdate::GetGlobalSinkState(ClientContext &co
 	auto &transaction = CalendarTransaction::Get(context, table.ParentCatalog());
 	state->client = &transaction.GetClient(context);
 	for (auto &col : table.GetColumns().Logical()) {
-		state->names.push_back(col.Name());
+		state->names.push_back(col.Name().GetIdentifierName());
 	}
 	return std::move(state);
 }
@@ -101,8 +101,8 @@ SourceResultType CalendarUpdate::GetDataInternal(ExecutionContext &context, Data
 	if (state.finished) {
 		return SourceResultType::FINISHED;
 	}
-	chunk.SetCardinality(1);
-	chunk.SetValue(0, 0, Value::BIGINT(static_cast<int64_t>(sink.update_count)));
+	chunk.SetChildCardinality(1);
+	chunk.data[0].SetValue(0, Value::BIGINT(static_cast<int64_t>(sink.update_count)));
 	state.finished = true;
 	return SourceResultType::FINISHED;
 }

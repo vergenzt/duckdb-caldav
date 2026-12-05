@@ -10,7 +10,7 @@ CalendarSchemaEntry::CalendarSchemaEntry(Catalog &catalog, CreateSchemaInfo &inf
 }
 
 void CalendarSchemaEntry::AddTable(unique_ptr<CatalogEntry> table) {
-	tables[table->name] = std::move(table);
+	tables[table->name.GetIdentifierName()] = std::move(table);
 }
 
 void CalendarSchemaEntry::Scan(ClientContext &context, CatalogType type,

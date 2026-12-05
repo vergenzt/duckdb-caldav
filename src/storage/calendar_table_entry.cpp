@@ -29,7 +29,7 @@ virtual_column_map_t CalendarTableEntry::GetVirtualColumns() const {
 vector<string> CalendarTableEntry::ColumnNames() const {
 	vector<string> names;
 	for (auto &col : GetColumns().Logical()) {
-		names.push_back(col.Name());
+		names.push_back(col.Name().GetIdentifierName());
 	}
 	return names;
 }

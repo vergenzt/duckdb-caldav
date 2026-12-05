@@ -34,7 +34,7 @@ namespace duckdb {
 CalendarCatalog::CalendarCatalog(AttachedDatabase &db, string path, std::shared_ptr<gcal::TokenAuth> auth)
     : Catalog(db), path(std::move(path)), auth(std::move(auth)) {
 	CreateSchemaInfo schema_info;
-	schema_info.schema = DEFAULT_SCHEMA;
+	schema_info.SetQualifiedName(QualifiedName({Identifier::DefaultSchema()}, Identifier()));
 	main_schema = make_uniq<CalendarSchemaEntry>(*this, schema_info);
 }
 
@@ -114,13 +114,13 @@ PhysicalOperator &CalendarCatalog::PlanDelete(ClientContext &context, PhysicalPl
 	auto &table = op.table.Cast<CalendarTableEntry>();
 	auto &bound_ref = op.expressions[0]->Cast<BoundReferenceExpression>();
 	if (table.name == CALENDARS_TABLE_NAME) {
-		auto &del =
-		    planner.Make<CalendarsDelete>(op.types, table, bound_ref.index, op.estimated_cardinality, op.return_chunk);
+		auto &del = planner.Make<CalendarsDelete>(op.types, table, bound_ref.Index(), op.estimated_cardinality,
+		                                          op.return_chunk);
 		del.children.push_back(plan);
 		return del;
 	}
 	auto &del =
-	    planner.Make<CalendarDelete>(op.types, table, bound_ref.index, op.estimated_cardinality, op.return_chunk);
+	    planner.Make<CalendarDelete>(op.types, table, bound_ref.Index(), op.estimated_cardinality, op.return_chunk);
 	del.children.push_back(plan);
 	return del;
 }
@@ -136,7 +136,7 @@ PhysicalOperator &CalendarCatalog::PlanUpdate(ClientContext &context, PhysicalPl
 	}
 	vector<idx_t> value_indices;
 	for (auto &expr : op.expressions) {
-		value_indices.push_back(expr->Cast<BoundReferenceExpression>().index);
+		value_indices.push_back(expr->Cast<BoundReferenceExpression>().Index());
 	}
 	auto &update = planner.Make<CalendarUpdate>(op.types, table, op.columns, std::move(value_indices),
 	                                            op.estimated_cardinality, op.return_chunk);
@@ -156,15 +156,15 @@ PhysicalOperator &CalendarCatalog::PlanMergeInto(ClientContext &context, Physica
 	for (auto &entry : op.actions) {
 		vector<unique_ptr<MergeIntoOperator>> planned_actions;
 		for (auto &action : entry.second) {
-			planned_actions.push_back(PlanCalendarMergeIntoAction(context, op, planner, table, *action));
+			planned_actions.push_back(
+			    PlanCalendarMergeIntoAction(context, op, planner, plan, entry.first, table, *action));
 		}
 		actions.emplace(entry.first, std::move(planned_actions));
 	}
 
-	auto &result = planner.Make<PhysicalMergeInto>(op.types, std::move(actions), op.row_id_start, op.source_marker,
-	                                               false, op.return_chunk);
-	result.children.push_back(plan);
-	return result;
+	// Run actions one after another: they all issue API calls against the same calendars.
+	return planner.Make<PhysicalMergeInto>(op.types, plan, std::move(actions), op.row_id_start, op.source_marker, false,
+	                                       op.return_chunk, true);
 }
 
 DatabaseSize CalendarCatalog::GetDatabaseSize(ClientContext &context) {

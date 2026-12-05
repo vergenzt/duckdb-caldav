@@ -9,11 +9,11 @@ std::string duckdb::gcal::GetStringOption(const case_insensitive_map_t<Value> &o
 	if (it == options.end()) {
 		return default_value;
 	}
-	std::string err;
-	Value val;
-	if (!it->second.DefaultTryCastAs(LogicalType::VARCHAR, val, &err)) {
+	auto cast = it->second.DefaultTryCastAs(LogicalType::VARCHAR);
+	if (!cast) {
 		throw BinderException(name + " option must be VARCHAR");
 	}
+	Value val = std::move(*cast);
 	if (val.IsNull()) {
 		throw BinderException(name + " option must not be NULL");
 	}

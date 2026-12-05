@@ -10,7 +10,9 @@ set(LOADABLE_EXTENSION_NAME ${TARGET_NAME}_loadable_extension)
 
 project(${TARGET_NAME})
 
-set(CMAKE_CXX_STANDARD "17" CACHE STRING "C++ standard to enforce")
+set(CMAKE_CXX_STANDARD
+    "17"
+    CACHE STRING "C++ standard to enforce")
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include_directories(src/include)
@@ -57,6 +59,14 @@ build_loadable_extension(${TARGET_NAME} " " ${EXTENSION_SOURCES})
 # Link OpenSSL in both the static library and the loadable extension
 target_link_libraries(${EXTENSION_NAME} OpenSSL::SSL OpenSSL::Crypto)
 target_link_libraries(${LOADABLE_EXTENSION_NAME} OpenSSL::SSL OpenSSL::Crypto)
+
+# httplib loads trusted CA certs from the macOS keychain, which needs these
+# frameworks
+if(APPLE)
+  set(APPLE_CERT_FRAMEWORKS "-framework CoreFoundation" "-framework Security")
+  target_link_libraries(${EXTENSION_NAME} ${APPLE_CERT_FRAMEWORKS})
+  target_link_libraries(${LOADABLE_EXTENSION_NAME} ${APPLE_CERT_FRAMEWORKS})
+endif()
 
 install(
   TARGETS ${EXTENSION_NAME}

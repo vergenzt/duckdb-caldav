@@ -16,6 +16,7 @@
 #include "duckdb/planner/expression/bound_conjunction_expression.hpp"
 #include "duckdb/planner/expression/bound_operator_expression.hpp"
 #include "duckdb/planner/expression/bound_columnref_expression.hpp"
+#include "duckdb/planner/expression/bound_function_expression.hpp"
 #include "duckdb/execution/expression_executor.hpp"
 
 #include "calendar/client.hpp"
@@ -116,20 +117,20 @@ static string FormatWithBuffer(const Value &val, int64_t buffer_micros) {
 }
 
 // Is `expr` a reference to the named event column on this scan?
-static bool IsColumn(LogicalGet &get, Expression &expr, const char *column_name) {
+static bool IsColumn(LogicalGet &get, const Expression &expr, const char *column_name) {
 	if (expr.GetExpressionType() != ExpressionType::BOUND_COLUMN_REF) {
 		return false;
 	}
 	auto &cref = expr.Cast<BoundColumnRefExpression>();
 	auto &col_ids = get.GetColumnIds();
-	if (cref.binding.column_index >= col_ids.size()) {
+	if (cref.Binding().column_index >= col_ids.size()) {
 		return false;
 	}
-	auto base_idx = col_ids[cref.binding.column_index].GetPrimaryIndex();
+	auto base_idx = col_ids[cref.Binding().column_index].GetPrimaryIndex();
 	return base_idx < get.names.size() && get.names[base_idx] == column_name;
 }
 
-static bool IsStartColumn(LogicalGet &get, Expression &expr) {
+static bool IsStartColumn(LogicalGet &get, const Expression &expr) {
 	return IsColumn(get, expr, "start");
 }
 
@@ -137,7 +138,7 @@ static bool IsStartColumn(LogicalGet &get, Expression &expr) {
 // usually arrives un-folded (e.g. `CAST('...' AS TIMESTAMP WITH TIME ZONE)`), so we evaluate it
 // rather than requiring a bare VALUE_CONSTANT node. Returns false if the side references columns,
 // is NULL, or cannot be cast to TIMESTAMP_TZ.
-static bool TryFoldTimestamp(ClientContext &context, Expression &expr, Value &out) {
+static bool TryFoldTimestamp(ClientContext &context, const Expression &expr, Value &out) {
 	if (!expr.IsFoldable()) {
 		return false;
 	}
@@ -150,11 +151,15 @@ static bool TryFoldTimestamp(ClientContext &context, Expression &expr, Value &ou
 	if (folded.IsNull()) {
 		return false;
 	}
-	string err;
-	return folded.DefaultTryCastAs(LogicalType::TIMESTAMP_TZ, out, &err);
+	auto cast = folded.DefaultTryCastAs(LogicalType::TIMESTAMP_TZ);
+	if (!cast) {
+		return false;
+	}
+	out = std::move(*cast);
+	return true;
 }
 
-static bool TryFoldVarchar(ClientContext &context, Expression &expr, string &out) {
+static bool TryFoldVarchar(ClientContext &context, const Expression &expr, string &out) {
 	if (!expr.IsFoldable()) {
 		return false;
 	}
@@ -191,7 +196,7 @@ static void ExtractTimeBound(ClientContext &context, LogicalGet &get, Expression
 	// AND conjunction: recurse into each conjunct.
 	if (t == ExpressionType::CONJUNCTION_AND) {
 		auto &conj = expr.Cast<BoundConjunctionExpression>();
-		for (auto &child : conj.children) {
+		for (auto &child : conj.GetChildren()) {
 			ExtractTimeBound(context, get, *child, bind_data);
 		}
 		return;
@@ -199,15 +204,15 @@ static void ExtractTimeBound(ClientContext &context, LogicalGet &get, Expression
 
 	// BETWEEN: `start BETWEEN lower AND upper` (what `start >= A AND start < B` is rewritten to).
 	if (t == ExpressionType::COMPARE_BETWEEN) {
-		auto &between = expr.Cast<BoundBetweenExpression>();
-		if (!IsStartColumn(get, *between.input)) {
+		auto &between = expr.Cast<BoundFunctionExpression>();
+		if (!IsStartColumn(get, BoundBetweenExpression::Input(between))) {
 			return;
 		}
 		Value ts;
-		if (TryFoldTimestamp(context, *between.lower, ts)) {
+		if (TryFoldTimestamp(context, BoundBetweenExpression::LowerBound(between), ts)) {
 			ApplyLowerBound(ts, bind_data);
 		}
-		if (TryFoldTimestamp(context, *between.upper, ts)) {
+		if (TryFoldTimestamp(context, BoundBetweenExpression::UpperBound(between), ts)) {
 			ApplyUpperBound(ts, bind_data);
 		}
 		return;
@@ -219,13 +224,15 @@ static void ExtractTimeBound(ClientContext &context, LogicalGet &get, Expression
 	    t != ExpressionType::COMPARE_EQUAL) {
 		return;
 	}
-	auto &cmp = expr.Cast<BoundComparisonExpression>();
-	Expression *value_expr = nullptr;
+	auto &cmp = expr.Cast<BoundFunctionExpression>();
+	auto &left = BoundComparisonExpression::Left(cmp);
+	auto &right = BoundComparisonExpression::Right(cmp);
+	optional_ptr<const Expression> value_expr;
 	bool inverted = false;
-	if (IsStartColumn(get, *cmp.left)) {
-		value_expr = cmp.right.get();
-	} else if (IsStartColumn(get, *cmp.right)) {
-		value_expr = cmp.left.get();
+	if (IsStartColumn(get, left)) {
+		value_expr = &right;
+	} else if (IsStartColumn(get, right)) {
+		value_expr = &left;
 		inverted = true;
 	} else {
 		return;
@@ -257,7 +264,7 @@ static bool TryExtractCalendarIds(ClientContext &context, LogicalGet &get, Expre
 	if (t == ExpressionType::CONJUNCTION_AND) {
 		auto &conj = expr.Cast<BoundConjunctionExpression>();
 		bool found = false;
-		for (auto &child : conj.children) {
+		for (auto &child : conj.GetChildren()) {
 			vector<string> child_ids;
 			if (!TryExtractCalendarIds(context, get, *child, child_ids)) {
 				continue;
@@ -282,7 +289,7 @@ static bool TryExtractCalendarIds(ClientContext &context, LogicalGet &get, Expre
 	if (t == ExpressionType::CONJUNCTION_OR) {
 		auto &conj = expr.Cast<BoundConjunctionExpression>();
 		vector<string> unioned;
-		for (auto &child : conj.children) {
+		for (auto &child : conj.GetChildren()) {
 			vector<string> child_ids;
 			if (!TryExtractCalendarIds(context, get, *child, child_ids)) {
 				// One unconstrained arm means the OR admits any calendar.
@@ -295,12 +302,14 @@ static bool TryExtractCalendarIds(ClientContext &context, LogicalGet &get, Expre
 	}
 
 	if (t == ExpressionType::COMPARE_EQUAL) {
-		auto &cmp = expr.Cast<BoundComparisonExpression>();
-		Expression *value_expr = nullptr;
-		if (IsColumn(get, *cmp.left, "calendar_id")) {
-			value_expr = cmp.right.get();
-		} else if (IsColumn(get, *cmp.right, "calendar_id")) {
-			value_expr = cmp.left.get();
+		auto &cmp = expr.Cast<BoundFunctionExpression>();
+		auto &left = BoundComparisonExpression::Left(cmp);
+		auto &right = BoundComparisonExpression::Right(cmp);
+		optional_ptr<const Expression> value_expr;
+		if (IsColumn(get, left, "calendar_id")) {
+			value_expr = &right;
+		} else if (IsColumn(get, right, "calendar_id")) {
+			value_expr = &left;
 		} else {
 			return false;
 		}
@@ -314,13 +323,14 @@ static bool TryExtractCalendarIds(ClientContext &context, LogicalGet &get, Expre
 
 	if (t == ExpressionType::COMPARE_IN) {
 		auto &op = expr.Cast<BoundOperatorExpression>();
-		if (op.children.size() < 2 || !IsColumn(get, *op.children[0], "calendar_id")) {
+		auto &children = op.GetChildren();
+		if (children.size() < 2 || !IsColumn(get, *children[0], "calendar_id")) {
 			return false;
 		}
 		vector<string> ids;
-		for (idx_t i = 1; i < op.children.size(); i++) {
+		for (idx_t i = 1; i < children.size(); i++) {
 			string id;
-			if (!TryFoldVarchar(context, *op.children[i], id)) {
+			if (!TryFoldVarchar(context, *children[i], id)) {
 				return false;
 			}
 			ids.push_back(id);
@@ -499,31 +509,31 @@ static void EventsScan(ClientContext &context, TableFunctionInput &data_p, DataC
 				// Row identity spans both halves: the event id alone does not say which calendar to
 				// issue a subsequent UPDATE/DELETE against.
 				auto event_id = gcal_map::JsonString(event, "id");
-				output.SetValue(col, out_idx,
-				                event_id.IsNull() ? Value(LogicalType::VARCHAR)
-				                                  : Value(gcal_map::PackRowId(calendar_id, event_id.ToString())));
+				output.data[col].SetValue(out_idx, event_id.IsNull()
+				                                       ? Value(LogicalType::VARCHAR)
+				                                       : Value(gcal_map::PackRowId(calendar_id, event_id.ToString())));
 			} else if (bind_data.names[cid] == "calendar_id") {
-				output.SetValue(col, out_idx, Value(calendar_id));
+				output.data[col].SetValue(out_idx, Value(calendar_id));
 			} else {
-				output.SetValue(col, out_idx, gcal_map::ExtractField(event, bind_data.names[cid]));
+				output.data[col].SetValue(out_idx, gcal_map::ExtractField(event, bind_data.names[cid]));
 			}
 		}
 		out_idx++;
 	}
-	output.SetCardinality(out_idx);
+	output.SetChildCardinality(out_idx);
 }
 
 // Lets the binder resolve the scan's target table (LogicalGet::GetTable), which MERGE INTO and
 // unqualified UPDATE/DELETE require — without it the binder throws "Can only merge into base tables!".
-static BindInfo EventsScanGetBindInfo(const optional_ptr<FunctionData> bind_data_p) {
-	return BindInfo(bind_data_p->Cast<EventsScanBindData>().table);
+static optional_ptr<TableCatalogEntry> EventsScanGetTableEntry(optional_ptr<const FunctionData> bind_data_p) {
+	return &bind_data_p->Cast<EventsScanBindData>().table;
 }
 
 TableFunction GetEventsScanFunction() {
 	TableFunction function("google_calendar_events_scan", {}, EventsScan, nullptr, EventsScanInitGlobal);
 	function.pushdown_complex_filter = EventsComplexFilter;
 	function.projection_pushdown = true;
-	function.get_bind_info = EventsScanGetBindInfo;
+	function.get_table_entry = EventsScanGetTableEntry;
 	return function;
 }
 
@@ -574,24 +584,24 @@ static void CalendarsScan(ClientContext &context, TableFunctionInput &data_p, Da
 		for (idx_t col = 0; col < output.ColumnCount(); col++) {
 			column_t cid = gstate.column_ids[col];
 			if (cid == COLUMN_IDENTIFIER_ROW_ID) {
-				output.SetValue(col, out_idx, Value(cal.id));
+				output.data[col].SetValue(out_idx, Value(cal.id));
 			} else {
-				output.SetValue(col, out_idx, gcal_map::ExtractCalendarField(cal, bind_data.names[cid]));
+				output.data[col].SetValue(out_idx, gcal_map::ExtractCalendarField(cal, bind_data.names[cid]));
 			}
 		}
 		out_idx++;
 	}
-	output.SetCardinality(out_idx);
+	output.SetChildCardinality(out_idx);
 }
 
-static BindInfo CalendarsScanGetBindInfo(const optional_ptr<FunctionData> bind_data_p) {
-	return BindInfo(bind_data_p->Cast<CalendarsScanBindData>().table);
+static optional_ptr<TableCatalogEntry> CalendarsScanGetTableEntry(optional_ptr<const FunctionData> bind_data_p) {
+	return &bind_data_p->Cast<CalendarsScanBindData>().table;
 }
 
 TableFunction GetCalendarsScanFunction() {
 	TableFunction function("google_calendar_calendars_scan", {}, CalendarsScan, nullptr, CalendarsScanInitGlobal);
 	function.projection_pushdown = true;
-	function.get_bind_info = CalendarsScanGetBindInfo;
+	function.get_table_entry = CalendarsScanGetTableEntry;
 	return function;
 }
 

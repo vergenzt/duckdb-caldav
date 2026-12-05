@@ -13,7 +13,8 @@
 namespace duckdb {
 
 unique_ptr<MergeIntoOperator> PlanCalendarMergeIntoAction(ClientContext &context, LogicalMergeInto &op,
-                                                          PhysicalPlanGenerator &planner, CalendarTableEntry &table,
+                                                          PhysicalPlanGenerator &planner, PhysicalOperator &plan,
+                                                          MergeActionCondition condition, CalendarTableEntry &table,
                                                           BoundMergeIntoAction &action) {
 	auto result = make_uniq<MergeIntoOperator>();
 	result->action_type = action.action_type;
@@ -29,18 +30,21 @@ unique_ptr<MergeIntoOperator> PlanCalendarMergeIntoAction(ClientContext &context
 	case MergeActionType::MERGE_UPDATE: {
 		vector<idx_t> value_indices;
 		for (auto &expr : action.expressions) {
-			value_indices.push_back(expr->Cast<BoundReferenceExpression>().index);
+			value_indices.push_back(expr->Cast<BoundReferenceExpression>().Index());
 		}
+		auto &action_input = PlanMergeActionSource(planner, plan, condition, *result);
 		result->op = planner.Make<CalendarUpdate>(return_types, table, std::move(action.columns),
 		                                          std::move(value_indices), cardinality, op.return_chunk);
+		result->op->children.push_back(action_input);
 		break;
 	}
 	case MergeActionType::MERGE_DELETE: {
+		auto &action_input = PlanMergeActionSource(planner, plan, condition, *result);
 		result->op = planner.Make<CalendarDelete>(return_types, table, op.row_id_start, cardinality, op.return_chunk);
+		result->op->children.push_back(action_input);
 		break;
 	}
 	case MergeActionType::MERGE_INSERT: {
-		result->op = planner.Make<CalendarInsert>(return_types, table, cardinality, op.return_chunk);
 		if (!action.column_index_map.empty()) {
 			vector<unique_ptr<Expression>> new_expressions;
 			for (auto &col : op.table.GetColumns().Physical()) {
@@ -55,6 +59,9 @@ unique_ptr<MergeIntoOperator> PlanCalendarMergeIntoAction(ClientContext &context
 			action.expressions = std::move(new_expressions);
 		}
 		result->expressions = std::move(action.expressions);
+		auto &action_input = PlanMergeActionSource(planner, plan, condition, *result);
+		result->op = planner.Make<CalendarInsert>(return_types, table, cardinality, op.return_chunk);
+		result->op->children.push_back(action_input);
 		break;
 	}
 	case MergeActionType::MERGE_ERROR:

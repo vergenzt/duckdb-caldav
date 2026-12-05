@@ -32,7 +32,7 @@ unique_ptr<GlobalSinkState> CalendarsInsert::GetGlobalSinkState(ClientContext &c
 	state->client = &transaction.GetClient(context);
 	state->catalog = &table.ParentCatalog().Cast<CalendarCatalog>();
 	for (auto &col : table.GetColumns().Logical()) {
-		state->names.push_back(col.Name());
+		state->names.push_back(col.Name().GetIdentifierName());
 	}
 	return std::move(state);
 }
@@ -79,8 +79,8 @@ SourceResultType CalendarsInsert::GetDataInternal(ExecutionContext &context, Dat
 	if (state.finished) {
 		return SourceResultType::FINISHED;
 	}
-	chunk.SetCardinality(1);
-	chunk.SetValue(0, 0, Value::BIGINT(static_cast<int64_t>(sink.insert_count)));
+	chunk.SetChildCardinality(1);
+	chunk.data[0].SetValue(0, Value::BIGINT(static_cast<int64_t>(sink.insert_count)));
 	state.finished = true;
 	return SourceResultType::FINISHED;
 }
@@ -109,7 +109,7 @@ unique_ptr<GlobalSinkState> CalendarsDelete::GetGlobalSinkState(ClientContext &c
 	state->catalog = &table.ParentCatalog().Cast<CalendarCatalog>();
 	if (return_chunk) {
 		for (auto &col : table.GetColumns().Logical()) {
-			state->names.push_back(col.Name());
+			state->names.push_back(col.Name().GetIdentifierName());
 		}
 	}
 	return std::move(state);
@@ -169,8 +169,8 @@ SourceResultType CalendarsDelete::GetDataInternal(ExecutionContext &context, Dat
 	if (state.finished) {
 		return SourceResultType::FINISHED;
 	}
-	chunk.SetCardinality(1);
-	chunk.SetValue(0, 0, Value::BIGINT(static_cast<int64_t>(sink.delete_count)));
+	chunk.SetChildCardinality(1);
+	chunk.data[0].SetValue(0, Value::BIGINT(static_cast<int64_t>(sink.delete_count)));
 	state.finished = true;
 	return SourceResultType::FINISHED;
 }

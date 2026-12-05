@@ -1,6 +1,7 @@
 #pragma once
 
 #include "duckdb/catalog/catalog_entry/table_catalog_entry.hpp"
+#include "duckdb/parser/parsed_data/create_table_info.hpp"
 #include "duckdb/function/table_function.hpp"
 
 namespace duckdb {
@@ -10,7 +11,11 @@ namespace duckdb {
 class CalendarTableEntry : public TableCatalogEntry {
 public:
 	CalendarTableEntry(Catalog &catalog, SchemaCatalogEntry &schema, CreateTableInfo &info)
-	    : TableCatalogEntry(catalog, schema, info) {
+	    : TableCatalogEntry(catalog, schema, info), columns(std::move(info.columns)) {
+	}
+
+	const ColumnList &GetColumns() const override {
+		return columns;
 	}
 
 	unique_ptr<BaseStatistics> GetStatistics(ClientContext &context, column_t column_id) override;
@@ -20,6 +25,8 @@ public:
 	virtual_column_map_t GetVirtualColumns() const override;
 
 protected:
+	ColumnList columns;
+
 	// Column names in logical order; every scan and DML sink keys off names, not positions.
 	vector<string> ColumnNames() const;
 };
